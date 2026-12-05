@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.3 - 2026-12-06
+
+- 修复专属 Worker 下推送全部失败：Webhook 处理函数原本先返回 202、再把 `send_message` 丢进后台任务，而处理函数一返回，这次调用的授权就被回收，后台任务抛 `Plugin invocation has ended`。改为在当前调用内直接 `await` 投递，并用 8 秒超时兜住响应窗口，超时回 500 让 Sentry 明确失败而不是无限重投。
+- 响应里的 `status` 随之从 `accepted` 变为 `sent`：现在返回的是投递结果，不再只是「已受理」。
+
 ## v1.0.2 - 2026-12-05
 
 - 修复 `/sentry目标` 回报「机器人适配器未知」：`get_bot_info` 属于宿主能力 `bot.read`，此前未在 manifest 声明，调用被拒绝后适配器名恒为空。已在 `spec.permissions.capabilities` 补上 `bot.read`。

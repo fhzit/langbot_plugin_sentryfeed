@@ -102,7 +102,8 @@ def test_http_to_send_message_end_to_end():
                 ) as response:
                     assert response.status == 202
                     body = await response.json()
-                    assert body["status"] == "accepted"
+                    # 同步投递：响应即代表发送已完成，不再是 accepted。
+                    assert body["status"] == "sent"
                     assert body["targets"] == 1
 
                 # 鉴权失败：无令牌 → 401，且不产生任何发送。

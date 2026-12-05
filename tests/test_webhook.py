@@ -101,9 +101,9 @@ def test_token_from_query_header_and_path():
 
     resp = call(component, request(query={"token": TOKEN}))
     assert resp.status == 202
-    assert json.loads(resp.body)["status"] == "accepted"
+    assert json.loads(resp.body)["status"] == "sent"
 
-    # 组件返回后投递在后台任务里完成：用同步入口确认目标与文案都对。
+    # 现在是同步投递：组件返回时就已完成发送，直接查宿主记录即可。
     payload = issue_payload()
     payload["data"]["issue"]["id"] = "111"
     asyncio.run(feed.handle_payload(payload))

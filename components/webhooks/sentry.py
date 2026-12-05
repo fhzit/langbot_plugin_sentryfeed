@@ -18,6 +18,10 @@ from langbot_plugin.api.definition.components.webhook import (
 from lib.auth import ip_allowed, parse_networks, token_matches, verify_signature
 from lib.service import STATUS_FAILED
 
+# 投递超时：Sentry 的 Webhook 期望 1 秒内响应，但平台侧网络往返通常更久。
+# 取 8 秒作为折中——超时即回 500 让 Sentry 标记失败，不让请求无限挂着。
+DELIVER_TIMEOUT_SECONDS = 8.0
+
 
 class SentryWebhook(Webhook):
     """Sentry 告警接收入口。"""
@@ -67,13 +71,20 @@ class SentryWebhook(Webhook):
                 {"status": "error", "reason": "请求体必须是 JSON 对象"}, status=400
             )
 
-        # Sentry 要求 1 秒内响应：判定在内存里完成，投递放后台任务，
-        # 免得 QQ 侧的网络耗时把 Sentry 的请求拖成超时并触发重投。
+        # Sentry 要求 1 秒内响应，但**不能**把投递丢进后台任务：
+        # 专属 Worker 里处理函数一返回，本次调用的授权就被回收，
+        # 后台任务再调 Host API 会抛 `Plugin invocation has ended`。
+        # 因此改成在当前调用内 await 投递，用超时兜住 Sentry 的响应窗口。
         outcome, text = feed.evaluate(payload)
         if text:
-            task = asyncio.get_running_loop().create_task(feed.deliver(outcome, text))
-            _BACKGROUND.add(task)
-            task.add_done_callback(_BACKGROUND.discard)
+            try:
+                outcome = await asyncio.wait_for(
+                    feed.deliver(outcome, text), timeout=DELIVER_TIMEOUT_SECONDS
+                )
+            except asyncio.TimeoutError:
+                # 超时也要给 Sentry 一个明确结果，避免它判定失败后无限重投。
+                outcome.status = STATUS_FAILED
+                outcome.reason = f"投递超时（>{DELIVER_TIMEOUT_SECONDS}s）"
 
         status = 202 if outcome.status != STATUS_FAILED else 500
         return WebhookResponse.json(outcome.to_response(), status=status)
@@ -81,7 +92,3 @@ class SentryWebhook(Webhook):
     def get_plugin_config(self) -> dict[str, Any]:  # pragma: no cover - 兼容旧接口
         """返回当前配置字典（SDK 老版本会调用）。"""
         return dict(getattr(self.plugin, "get_config", lambda: {})() or {})
-
-
-# 后台投递任务集合：持有引用避免任务被 GC 提前回收。
-_BACKGROUND: set = set()

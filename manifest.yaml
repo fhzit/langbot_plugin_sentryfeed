@@ -4,7 +4,7 @@ metadata:
   author: fhzit
   name: langbot_plugin_sentryfeed
   repository: https://github.com/fhzit/langbot_plugin_sentryfeed
-  version: 1.0.2
+  version: 1.0.3
   compatibility:
     langbot:
       min: "4.12.0"
