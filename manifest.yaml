@@ -1,0 +1,194 @@
+apiVersion: v1
+kind: Plugin
+metadata:
+  author: fhzit
+  name: langbot_plugin_sentryfeed
+  repository: https://github.com/fhzit/langbot_plugin_sentryfeed
+  version: 1.0.0
+  description:
+    en_US: 'Receive Sentry / GlitchTip webhooks and push alerts to the groups you choose.'
+    zh_Hans: '接收 Sentry / GlitchTip 的 Webhook 告警，按项目路由推送到指定群聊或私聊。'
+  label:
+    en_US: Sentry Feed
+    zh_Hans: Sentry 告警推送
+  icon: assets/icon.svg
+spec:
+  config:
+    - name: webhook_token
+      type: string
+      label:
+        en_US: 'Push token (required)'
+        zh_Hans: '推送令牌（必填）'
+      description:
+        en_US: 'Random string appended to the webhook URL as ?token=... The component refuses to run without it.'
+        zh_Hans: '随机字符串，拼在 Webhook 地址后面作为 ?token=...；留空时组件拒绝接收，避免被伪造告警刷群。'
+      required: true
+      default: ''
+    - name: client_secret
+      type: string
+      label:
+        en_US: 'Sentry client secret (optional)'
+        zh_Hans: 'Sentry 签名密钥（可选）'
+      description:
+        en_US: 'Client Secret of the internal integration. When set, the Sentry-Hook-Signature HMAC is verified.'
+        zh_Hans: '内部集成的 Client Secret；填写后校验 Sentry-Hook-Signature 的 HMAC-SHA256 签名。使用旧版项目 Webhook 时留空。'
+      required: false
+      default: ''
+    - name: allowed_ips
+      type: text
+      label:
+        en_US: 'Allowed source IPs (optional)'
+        zh_Hans: '来源 IP 白名单（可选）'
+      description:
+        en_US: 'Comma or newline separated, CIDR supported. Empty means no IP restriction (token still required).'
+        zh_Hans: '逗号或换行分隔，支持 CIDR；留空表示不限制来源，此时仅靠令牌与签名保护。'
+      required: false
+      default: ''
+    - name: group_umos
+      type: text
+      label:
+        en_US: 'Default sessions'
+        zh_Hans: '默认会话'
+      description:
+        en_US: "Newline separated, e.g. aiocqhttp:GroupMessage:123456789. Get the value with /sentry目标 in the target chat."
+        zh_Hans: '每行一个，格式如 aiocqhttp:GroupMessage:123456789；在目标群发送 /sentry目标 取整串。路由规则没命中时用这里的会话。'
+      required: false
+      default: ''
+    - name: route_rules
+      type: text
+      label:
+        en_US: 'Per-project routing'
+        zh_Hans: '项目路由规则'
+      description:
+        en_US: 'One rule per line: project=session1,session2. Project may be the Sentry slug, name or numeric id; * is the fallback.'
+        zh_Hans: '每行一条：项目=会话1,会话2。项目可写 Sentry 的 slug / 名称 / 数字 ID，*= 表示兜底。'
+      required: false
+      default: ''
+    - name: bot
+      type: bot-selector
+      label:
+        en_US: 'Sending bot (optional)'
+        zh_Hans: '发送机器人（可选）'
+      description:
+        en_US: 'Force pushes through this bot; empty picks the bot whose adapter matches the target session.'
+        zh_Hans: '固定用哪个机器人发推送；留空时按目标会话的适配器自动匹配。'
+      required: false
+      default: ''
+    - name: min_level
+      type: select
+      label:
+        en_US: 'Minimum level'
+        zh_Hans: '最低推送级别'
+      description:
+        en_US: 'Alerts below this level are ignored.'
+        zh_Hans: '低于该级别的告警直接忽略。'
+      options:
+        - name: debug
+          label:
+            en_US: Debug
+            zh_Hans: 调试
+        - name: info
+          label:
+            en_US: Info
+            zh_Hans: 信息
+        - name: warning
+          label:
+            en_US: Warning
+            zh_Hans: 警告
+        - name: error
+          label:
+            en_US: Error
+            zh_Hans: 错误
+        - name: fatal
+          label:
+            en_US: Fatal
+            zh_Hans: 致命
+      required: false
+      default: warning
+    - name: format_style
+      type: select
+      label:
+        en_US: 'Message style'
+        zh_Hans: '消息风格'
+      description:
+        en_US: 'markdown renders bold titles and inline code; plain avoids symbols on clients that do not render Markdown (e.g. QQ).'
+        zh_Hans: 'markdown：加粗标题、行内代码，适合飞书/Telegram/Discord；plain：纯文本，QQ 里不会出现符号。'
+      options:
+        - name: markdown
+          label:
+            en_US: Markdown
+            zh_Hans: Markdown
+        - name: plain
+          label:
+            en_US: Plain text
+            zh_Hans: 纯文本
+      required: false
+      default: markdown
+    - name: message_prefix
+      type: string
+      label:
+        en_US: 'Message prefix'
+        zh_Hans: '消息前缀'
+      description:
+        en_US: 'First line label, e.g. "Sentry 告警". Empty removes it.'
+        zh_Hans: '首行前缀，例如「Sentry 告警」；留空则直接以状态与标题开头。'
+      required: false
+      default: Sentry 告警
+    - name: include_tags
+      type: boolean
+      label:
+        en_US: 'Show event tags'
+        zh_Hans: '显示事件标签'
+      description:
+        en_US: 'Append the most useful tags (browser / os / release ...).'
+        zh_Hans: '附带最常用的标签（browser / os / release 等）。'
+      required: false
+      default: true
+    - name: include_environment
+      type: boolean
+      label:
+        en_US: 'Show environment'
+        zh_Hans: '显示环境'
+      required: false
+      default: true
+    - name: cooldown_seconds
+      type: integer
+      label:
+        en_US: 'Cooldown per issue (seconds)'
+        zh_Hans: '同一问题冷却时间（秒）'
+      description:
+        en_US: 'Same issue is pushed once per window. 0 disables deduplication.'
+        zh_Hans: '同一 issue 在窗口内只推一次，防止错误爆发时刷屏；填 0 表示不去重。'
+      required: false
+      default: 300
+    - name: max_message_chars
+      type: integer
+      label:
+        en_US: 'Max message length'
+        zh_Hans: '单条消息最大长度'
+      description:
+        en_US: 'Longer alerts are truncated.'
+        zh_Hans: '超出会被截断，QQ 单条消息有长度限制。'
+      required: false
+      default: 1200
+    - name: send_resolved
+      type: boolean
+      label:
+        en_US: 'Push resolved notifications'
+        zh_Hans: '推送恢复通知'
+      required: false
+      default: true
+  permissions:
+    capabilities:
+      - bot.message.send
+  components:
+    Webhook:
+      fromDirs:
+        - path: components/webhooks/
+    Command:
+      fromDirs:
+        - path: components/commands/
+execution:
+  python:
+    path: main.py
+    attr: SentryFeedPlugin

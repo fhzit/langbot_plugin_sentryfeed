@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Webhook
+metadata:
+  name: sentry
+  label:
+    en_US: Sentry alerts
+    zh_Hans: Sentry 告警
+  description:
+    en_US: 'Point the Sentry internal integration at this address.'
+    zh_Hans: '把 Sentry 内部集成的 Webhook 地址填成这里。'
+spec: {}
+execution:
+  python:
+    path: sentry.py
+    attr: SentryWebhook
