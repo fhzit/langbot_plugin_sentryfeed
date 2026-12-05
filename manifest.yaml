@@ -4,7 +4,10 @@ metadata:
   author: fhzit
   name: langbot_plugin_sentryfeed
   repository: https://github.com/fhzit/langbot_plugin_sentryfeed
-  version: 1.0.0
+  version: 1.0.1
+  compatibility:
+    langbot:
+      min: "4.12.0"
   description:
     en_US: 'Receive Sentry / GlitchTip webhooks and push alerts to the groups you choose.'
     zh_Hans: '接收 Sentry / GlitchTip 的 Webhook 告警，按项目路由推送到指定群聊或私聊。'

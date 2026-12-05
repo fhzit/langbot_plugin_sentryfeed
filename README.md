@@ -16,6 +16,12 @@
 - 两种文案风格：`markdown`（默认）与 `plain`（QQ 等不渲染 Markdown 的客户端）。
 - 三条指令：`/sentry状态`、`/sentry测试`、`/sentry目标`。
 
+## 前置条件
+
+**Webhook 组件需要 LangBot 4.12.0 及以上**（插件 SDK ≥ 0.7.27）。4.11.x 的 SDK
+没有 Webhook 组件类型，插件会加载失败；这一点已在 `manifest.yaml` 的
+`metadata.compatibility.langbot.min` 里声明，面板安装时会校验。
+
 ## 安装
 
 1. 用 LangBot 面板「插件 → 安装」上传 `.lbpkg`，或把仓库放进插件目录。

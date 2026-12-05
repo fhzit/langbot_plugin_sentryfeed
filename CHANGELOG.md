@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.0.1 - 2026-12-05
+
+- 声明 `metadata.compatibility.langbot.min: 4.12.0`：Webhook 组件由 LangBot 4.12 起提供，4.11.x 无法加载本插件。
+
 ## v1.0.0 - 2026-12-05
 
 首个版本，把 AstrBot 版 `astrbot_plugin_sentry_notify` 的告警语义带到 LangBot。
