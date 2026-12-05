@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.2 - 2026-12-05
+
+- 修复 `/sentry目标` 回报「机器人适配器未知」：`get_bot_info` 属于宿主能力 `bot.read`，此前未在 manifest 声明，调用被拒绝后适配器名恒为空。已在 `spec.permissions.capabilities` 补上 `bot.read`。
+- `/sentry目标` 无法换算时输出逐项诊断（机器人 UUID / 适配器 / 会话类型 / 会话 ID），并在适配器为空时提示去权限页授予 `bot.read`。
+- 会话解析收敛到 `lib/session.py`，`bot_uuid` 为空时回落到 `context.get_bot_uuid()`（组件之间不能相对导入）。
+
 ## v1.0.1 - 2026-12-05
 
 - 声明 `metadata.compatibility.langbot.min: 4.12.0`：Webhook 组件由 LangBot 4.12 起提供，4.11.x 无法加载本插件。

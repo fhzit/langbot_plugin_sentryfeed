@@ -8,6 +8,7 @@ from langbot_plugin.api.definition.components.command.command import Command
 from langbot_plugin.api.entities.builtin.command.context import CommandReturn, ExecuteContext
 
 from lib.format import format_test_message
+from lib.session import launcher_type_text, resolve_adapter
 from lib.targets import build_umo
 
 
@@ -25,14 +26,7 @@ class SentryTest(Command):
             feed = await plugin.feed()
             session = context.session
 
-            bot_uuid = str(getattr(session, "bot_uuid", "") or "")
-            adapter = ""
-            if bot_uuid:
-                try:
-                    info = await plugin.get_bot_info(bot_uuid) or {}
-                    adapter = str(info.get("adapter") or "")
-                except Exception:  # noqa: BLE001 - 适配器未知时仍可按机器人直发
-                    adapter = ""
+            bot_uuid, adapter = await resolve_adapter(plugin, context)
 
             text = format_test_message(feed.config)
             umo = build_umo(
@@ -51,12 +45,7 @@ class SentryTest(Command):
                 )
             else:
                 # 适配器名不认识时按当前会话直发：自检不该被命名差异挡住。
-                target_type = (
-                    "group"
-                    if str(getattr(getattr(session, "launcher_type", None), "value", "")).lower()
-                    == "group"
-                    else "person"
-                )
+                target_type = "group" if launcher_type_text(session) == "group" else "person"
                 ok, reason = await feed.push.send_target(
                     bot_uuid, target_type, str(getattr(session, "launcher_id", "") or ""), text
                 )

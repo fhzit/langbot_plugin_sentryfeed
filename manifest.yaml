@@ -4,7 +4,7 @@ metadata:
   author: fhzit
   name: langbot_plugin_sentryfeed
   repository: https://github.com/fhzit/langbot_plugin_sentryfeed
-  version: 1.0.1
+  version: 1.0.2
   compatibility:
     langbot:
       min: "4.12.0"
@@ -183,6 +183,7 @@ spec:
       default: true
   permissions:
     capabilities:
+      - bot.read
       - bot.message.send
   components:
     Webhook:
