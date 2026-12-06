@@ -99,3 +99,50 @@ def test_resolver_skips_disabled_bots():
         assert await resolver.resolve("aiocqhttp:GroupMessage:1") == ("on", "group", "1")
 
     asyncio.run(run())
+
+
+class DictBotsHost:
+    '''Core 的真实行为：get_bots() 返回机器人信息字典列表。
+
+    SDK 类型标注写的是 list[str]，但 Core 的 GET_BOTS 从最早实现起返回字典。
+    按标注处理会让 get_bot_info 收到整个字典，一个机器人都匹配不上。
+    '''
+
+    def __init__(self, bots):
+        self._bots = bots
+        self.info_calls = 0
+
+    async def get_bots(self):
+        return [{'uuid': uuid, **info} for uuid, info in self._bots.items()]
+
+    async def get_bot_info(self, uuid):
+        self.info_calls += 1
+        return self._bots.get(uuid, {})
+
+
+def test_resolver_accepts_bot_dicts_from_core():
+    '''Core 返回字典时也能按适配器选中机器人（线上就栽在这里）。'''
+
+    async def run():
+        host = DictBotsHost({
+            'u-qq': {'adapter': 'aiocqhttp', 'enable': True},
+            'u-lark': {'adapter': 'lark', 'enable': True},
+        })
+        resolver = TargetResolver(host)
+        assert await resolver.resolve('aiocqhttp:GroupMessage:1') == ('u-qq', 'group', '1')
+        assert await resolver.resolve('lark:GroupMessage:2') == ('u-lark', 'group', '2')
+        assert host.info_calls == 0, '字典已含适配器名，不该再回查'
+
+    asyncio.run(run())
+
+
+def test_resolver_dict_bots_skips_disabled():
+    async def run():
+        host = DictBotsHost({
+            'u-off': {'adapter': 'aiocqhttp', 'enable': False},
+            'u-on': {'adapter': 'lark', 'enable': True},
+        })
+        resolver = TargetResolver(host)
+        assert await resolver.resolve('lark:GroupMessage:1') == ('u-on', 'group', '1')
+
+    asyncio.run(run())

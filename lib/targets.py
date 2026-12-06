@@ -95,6 +95,12 @@ class TargetResolver:
 
         宿主暂不可用时返回空列表而不是抛错：调用方会把它当成「没有可用机器人」，
         告警照常记录，只是这一条发不出去。
+
+        **契约陷阱**：SDK 的类型标注写的是 ``list[str]``（UUID 列表），但 Core 的
+        ``GET_BOTS`` 从最早实现起返回的就是**机器人信息字典列表**。按标注把它当
+        UUID 用会让 ``get_bot_info`` 收到整个字典，一个机器人都匹配不上
+        （线上表现为每条告警都报「找不到匹配该会话的平台机器人」）。
+        这里对两种形状都做兼容。
         """
         cached = self._bots_cache
         if cached is not None and (self._now() - cached[0]) < self.cache_seconds:
@@ -102,21 +108,52 @@ class TargetResolver:
 
         bots: List[Tuple[str, str]] = []
         try:
-            uuids = await self.plugin.get_bots()
+            raw_bots = await self.plugin.get_bots()
         except Exception:  # noqa: BLE001 - 宿主异常按无机器人处理
             return []
-        for uuid in uuids or []:
-            try:
-                info = await self.plugin.get_bot_info(uuid) or {}
-            except Exception:  # noqa: BLE001 - 单个机器人查询失败不影响其余
-                continue
-            adapter = normalize_adapter(info.get("adapter") or info.get("adapter_name"))
-            enabled = info.get("enable", True)
-            if adapter and str(enabled).strip().lower() not in {"false", "0", "no", "off"}:
-                bots.append((str(uuid), adapter))
+        for entry in raw_bots or []:
+            bot = await self._to_pair(entry)
+            if bot is not None:
+                bots.append(bot)
 
         self._bots_cache = (self._now(), bots)
         return bots
+
+    async def _to_pair(self, entry: Any) -> Optional[Tuple[str, str]]:
+        """把 ``get_bots()`` 的一项归一成 ``(uuid, 适配器名)``。
+
+        entry 可能是机器人信息字典（Core 的实际行为），也可能是 UUID 字符串
+        （SDK 类型标注声称的行为）。
+        """
+        if isinstance(entry, dict):
+            uuid = str(entry.get("uuid") or entry.get("bot_uuid") or "").strip()
+            if not uuid:
+                return None
+            adapter = normalize_adapter(entry.get("adapter") or entry.get("adapter_name"))
+            enabled = entry.get("enable", True)
+            if str(enabled).strip().lower() in {"false", "0", "no", "off"}:
+                return None
+            if not adapter:
+                adapter = await self._fetch_adapter(uuid)
+            return (uuid, adapter) if adapter else None
+
+        uuid = str(entry or "").strip()
+        if not uuid:
+            return None
+        adapter = await self._fetch_adapter(uuid)
+        return (uuid, adapter) if adapter else None
+
+    async def _fetch_adapter(self, uuid: str) -> str:
+        """回查单个机器人的适配器名；失败返回空串。"""
+        try:
+            info = await self.plugin.get_bot_info(uuid) or {}
+        except Exception:  # noqa: BLE001 - 单个机器人查询失败不影响其余
+            return ""
+        adapter = normalize_adapter(info.get("adapter") or info.get("adapter_name"))
+        enabled = info.get("enable", True)
+        if str(enabled).strip().lower() in {"false", "0", "no", "off"}:
+            return ""
+        return adapter
 
     def invalidate(self) -> None:
         """丢弃机器人缓存（配置变更或发送失败时调用）。"""
